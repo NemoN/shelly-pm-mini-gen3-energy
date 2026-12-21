@@ -1,0 +1,168 @@
+# Shelly PM Mini Gen3 (S3PM-001PCEU16 / MiniPMG3), Shelly 2.2.0 partition layout only.
+# For upgrades, check existing device and entity names before flashing.
+esphome:
+  name: energy-pm
+  friendly_name: Energy PM
+  min_version: 2026.12.0
+  build_path: build/energy-pm-220
+
+esp32:
+  variant: esp32c3
+  board: esp32-c3-devkitm-1
+  flash_size: 8MB
+  flash_mode: dio
+  partitions: MiniPMG3-stock-2.2.0.csv
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_PARTITION_TABLE_OFFSET: "0xf000"
+    advanced:
+      enable_ota_rollback: false
+
+logger:
+  level: INFO
+  baud_rate: 0
+
+api:
+  encryption:
+    key: !secret meter_api_key
+  reboot_timeout: 0s
+
+ota:
+  - platform: esphome
+    encryption:
+    allow_partition_access: true
+
+wifi:
+  power_save_mode: none
+  ap:
+    ssid: "Energy-PM-Setup"
+    password: !secret meter_setup_password
+
+captive_portal:
+
+uart:
+  id: meter_bus
+  tx_pin: GPIO6
+  rx_pin:
+    number: GPIO7
+    mode:
+      input: true
+      pullup: true
+  baud_rate: 9600
+  stop_bits: 1
+  rx_full_threshold: 4
+  rx_timeout: 1
+
+status_led:
+  pin:
+    number: GPIO0
+    inverted: true
+
+sensor:
+  - platform: adc
+    id: ntc_adc
+    pin: GPIO3
+    attenuation: 12db
+    update_interval: 5s
+    internal: true
+  - platform: resistance
+    id: ntc_r
+    sensor: ntc_adc
+    configuration: DOWNSTREAM
+    resistor: 10kOhm
+    internal: true
+  - platform: ntc
+    name: "Board temperature"
+    sensor: ntc_r
+    entity_category: diagnostic
+    calibration:
+      b_constant: 3350
+      reference_resistance: 10kOhm
+      reference_temperature: 25°C
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [energy_meter]
+
+energy_meter:
+  id: meter
+  uart_id: meter_bus
+  # Starting values only. Compare against a reference meter before use.
+  voltage_reference: 15883.34116
+  current_reference: 251065.6814
+  voltage:
+    name: "Voltage"
+  current:
+    name: "Current"
+  power:
+    name: "Active power"
+  apparent:
+    name: "Apparent power"
+  factor:
+    name: "Power factor"
+  frequency:
+    name: "Frequency"
+  energy:
+    name: "Energy"
+  fast_peak:
+    name: "FAST peak"
+  wave_peak:
+    name: "Wave peak"
+  fast_rate:
+    name: "FAST read rate"
+  wave_rate:
+    name: "Wave read rate"
+  uart_errors:
+    name: "UART errors"
+  discontinuities:
+    name: "Counter discontinuities"
+  ready:
+    name: "Meter online"
+  armed:
+    name: "Waiting for load"
+  available:
+    name: "Capture available"
+
+number:
+  - platform: template
+    name: "FAST trigger level"
+    id: trigger_level
+    min_value: 1
+    max_value: 16777215
+    step: 1
+    mode: box
+    initial_value: 1000
+    restore_value: true
+    optimistic: true
+    entity_category: config
+
+button:
+  - platform: template
+    name: "Arm next start"
+    on_press:
+      - lambda: id(meter).arm((uint32_t) id(trigger_level).state);
+  - platform: template
+    name: "Capture now"
+    on_press:
+      - lambda: id(meter).capture();
+  - platform: template
+    name: "Replay capture"
+    on_press:
+      - lambda: id(meter).replay();
+  - platform: template
+    name: "Cancel capture"
+    on_press:
+      - lambda: id(meter).cancel();
+
+switch:
+  - platform: template
+    name: "Log meter readings"
+    restore_mode: ALWAYS_OFF
+    optimistic: true
+    turn_on_action:
+      - lambda: id(meter).set_logging(true);
+    turn_off_action:
+      - lambda: id(meter).set_logging(false);
