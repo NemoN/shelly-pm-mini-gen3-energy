@@ -18,6 +18,7 @@ void Meter::setup() {
 }
 
 void Meter::cancel() {
+  wave_only_ = timed_request_ = false;
   streaming_ = false;
   trace_.clear();
   armed_->publish_state(false);
@@ -36,6 +37,16 @@ void Meter::capture() {
   if (trace_.complete) cancel();
   trace_.start(micros());
   armed_->publish_state(false);
+}
+
+void Meter::capture_wave() {
+  if (!online_ || streaming_ || trace_.running) return;
+  cancel();
+  // Ignore a pending reply from before the command. Do not mix the
+  // pre-trigger history (receipt time) with request-time samples.
+  wave_only_ = true;
+  phase_step_ = 0;
+  trace_.start(micros());
 }
 
 void Meter::replay() {
@@ -72,6 +83,16 @@ void Meter::request_(uint8_t reg, uint32_t now) {
   // At most one outstanding transaction. Single register replies have no header.
   const uint8_t q[] = {READ, reg};
   pending_ = reg;
+  timed_request_ = wave_only_ && reg == WAVE;
+  if (timed_request_) {
+    // Shift the phase periodically so an almost synchronous UART clock
+    // does not repeatedly observe only the same points in each line cycle.
+    // Alternate 100 fast requests and 100 requests with a small delay
+    // every fifth read. A constant average delay can lock to another alias.
+    if (phase_step_ >= 100 && phase_step_ % 5 == 4) delayMicroseconds(191);
+    if (++phase_step_ == 200) phase_step_ = 0;
+    request_us_ = micros();
+  }
   sent_ = now;
   write_array(q, sizeof(q));
 }
@@ -193,11 +214,12 @@ void Meter::accept_(uint8_t reg, uint32_t now) {
     ++wave_n_;
     peak_w_ = std::max(peak_w_, uint32_t(std::abs(raw)));
   }
-  if (trace_.complete) return;
+  if (trace_.complete || (wave_only_ && !timed_request_)) return;
   const bool waiting = trace_.armed;
-  trace_.push(micros(), reg, raw);
+  trace_.push(wave_only_ ? request_us_ : micros(), reg, raw);
   if (waiting && !trace_.armed) armed_->publish_state(false);
   if (trace_.complete) {
+    wave_only_ = false;
     available_->publish_state(true);
     replay();
   }
@@ -232,8 +254,8 @@ void Meter::loop() {
   }
   if (phase_ == Phase::PROBE) set_speed_(SPEEDS[probe_index_]);
   if (phase_ != Phase::RUN) return request_(phase_ == Phase::VERIFY_CYCLE ? CYCLE : MODE, now);
-  // UART RX wakes ESPHome. No busy loop and no blocking reads.
-  if (now - last_fast_ >= 10) {
+  // Keep the 1 Hz metering packet active in both acquisition modes.
+  if (!wave_only_ && now - last_fast_ >= 10) {
     last_fast_ = now;
     request_(FAST, now);
   } else if (now - last_packet_ >= 1000) {

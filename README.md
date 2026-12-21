@@ -21,11 +21,11 @@ Measure how much energy a load uses and see what happens when it starts. This in
 | Trace | Up to 256 samples before the trigger and three seconds of timestamped FAST and I_WAVE samples after it |
 | Desktop tools | Meter and trace CSV files, SVG plots and experimental comparison with labeled examples |
 
-The [Make project](https://www.heise.de/-11490992) uses a Shelly EM Gen3 with an ADE7953. This PM Mini reads a BL0942 over UART. At 38,400 baud, at most 640 single-register reads per second fit on the wire **across both channels**, before overhead. The firmware does not measure synchronized voltage and current waveforms, phase angle or harmonic spectra. The fast trace cannot establish instantaneous watts.
+The [Make project](https://www.heise.de/-11490992) uses a Shelly EM Gen3 with an ADE7953. This PM Mini reads a BL0942 over UART. At 38,400 baud, at most 640 single-register reads per second fit on the wire **across both channels**, before overhead. The firmware does not measure synchronized voltage and current waveforms or phase angle. For a stable periodic load it can estimate selected current harmonics offline. The fast trace cannot establish instantaneous watts.
 
 ## Try it without hardware
 
-Run from the repository root with a POSIX shell, C++17 compiler and Python 3.10 or later. No Python packages are needed for the analysis tools.
+Run from the repository root with a POSIX shell, C++17 compiler and Python 3.10 or later. The startup tools use the Python standard library. The optional harmonic analysis uses NumPy through [uv](https://docs.astral.sh/uv/).
 
 ```sh
 ./tests/run.sh --demo
@@ -33,7 +33,17 @@ python3 tools/meter.py analyze captures/demo/start.csv
 python3 tools/meter.py plot captures/demo/start.csv
 ```
 
-Open `captures/demo/start.svg`. The demo also writes a simulated `meter.csv`. Running the demo again replaces those three files.
+Open `captures/demo/start.svg`. The demo also writes simulated `meter.csv` and `harmonics.csv` files. Running the demo again replaces those four files.
+
+## Estimate current harmonics
+
+With the [log reader](#record-a-start) running and a steady load, press **Capture harmonics**. For three seconds the meter dedicates the fast reads to I_WAVE while normal energy packets continue. FAST peaks are unavailable for intervals with no FAST samples. Use the resulting trace in place of the demo file below.
+
+```sh
+uv run tools/harmonics.py captures/demo/harmonics.csv
+```
+
+The [experimental fit](docs/analysis.md#periodic-current-harmonics) estimates H3, H5, H7 and H9 as percentages of the fundamental over repeated line cycles. It cannot resolve a single startup transient. H7 and H9 in particular depend on the signal repeating reliably. The method has only been tested on simulated signals.
 
 ## Set up the meter
 

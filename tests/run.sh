@@ -19,6 +19,7 @@ cat > "$tmp/stub.h" <<'STUB'
 uint32_t millis();
 uint32_t micros();
 void delay(unsigned);
+void delayMicroseconds(unsigned);
 #define ESP_LOGI(tag, ...) do { printf(__VA_ARGS__); puts(""); } while (0)
 #define ESP_LOGW(...) ((void)0)
 #define LOG_STR(x) x
@@ -50,7 +51,12 @@ tail -1 "$tmp/meter.log"
 python3 tests/test_tools.py "$tmp/meter.log"
 if [ "${1:-}" = "--demo" ]; then
   mkdir -p captures/demo
+  cp "$tmp"/export/wave/*-trace*.csv captures/demo/harmonics.csv
   cp "$tmp"/export/*-trace-001.csv captures/demo/start.csv
   cp "$tmp"/export/*-trace-001.svg captures/demo/start.svg
   cp "$tmp"/export/*-meter.csv captures/demo/meter.csv
+fi
+if [ "${1:-}" = "--harmonics" ]; then
+  uv run --with 'numpy>=2,<3' python tests/test_harmonics.py "$tmp"/export/wave/*-trace*.csv
+  uv run tools/harmonics.py "$tmp"/export/wave/*-trace*.csv > "$tmp"/analysis.json
 fi

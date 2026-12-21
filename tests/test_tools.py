@@ -54,3 +54,20 @@ assert meter.compare({k: v*3 for k, v in features.items()}, library)["match"] ==
 reference("other_motor", 1.02)
 assert meter.compare(features, library)["match"] == "unknown"
 print("PASS log to CSV, missing chunks, SVG, profile matching, ambiguous and unknown loads")
+
+# Compare both modes on the same simulated UART and clock.
+burst = []
+for line in lines[len(complete):]:
+    burst.append(line)
+    if "TRACE_END" in line:
+        break
+with redirect_stdout(io.StringIO()):
+    assert meter.record(burst, dest / "wave") == (1, 0)
+wave, = (dest / "wave").glob("*-trace*.csv")
+samples = meter.read_trace(wave)
+assert all(c == "W" and t >= 0 for t, c, _ in samples)
+assert samples[-1][0] >= 3000000
+normal_rate = sum(0 <= t < 3000000 and c == "W" for t, c, _ in rows) / 3
+burst_rate = sum(t < 3000000 for t, _, _ in samples) / 3
+assert burst_rate > normal_rate * 1.10
+print(f"PASS simulated waveform reads/s: {normal_rate:.1f} mixed, {burst_rate:.1f} burst")

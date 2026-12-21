@@ -149,6 +149,10 @@ button:
     on_press:
       - lambda: id(meter).capture();
   - platform: template
+    name: "Capture harmonics"
+    on_press:
+      - lambda: id(meter).capture_wave();
+  - platform: template
     name: "Replay capture"
     on_press:
       - lambda: id(meter).replay();

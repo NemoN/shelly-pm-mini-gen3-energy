@@ -12,10 +12,11 @@ static uint32_t baud, mode_reg, cyc, unlock;
 static std::vector<uint8_t> rx;
 static uint32_t got_at;
 static unsigned start_ms;
-static bool silent=false, lose_packets=false;
+static bool silent=false, lose_packets=false, harmonic_source=false;
 uint32_t millis(){return clock_us/1000;}
 uint32_t micros(){return clock_us;}
 void delay(unsigned n){clock_us+=1000*n;}
+void delayMicroseconds(unsigned n){clock_us+=n;}
 size_t uart::UARTDevice::available(){return clock_us>=got_at?rx.size():0;}
 void uart::UARTDevice::discard_available(){rx.clear();}
 bool uart::UARTDevice::read_array(uint8_t *p,size_t n){
@@ -42,7 +43,11 @@ void uart::UARTDevice::write_array(const uint8_t *p,size_t n){
   const double rise = running ? std::exp(-double(time-start_ms)/180.0) : 0;
   const unsigned fast = running ? 4000 + unsigned(8000*rise) : 2000;
   const double angle = 0.000314159265*clock_us;
-  const int wave = int(fast * 0.5 * (std::sin(angle) + 0.12*std::sin(3*angle)));
+  const double a = 2 * 3.141592653589793 * 49.97 * (clock_us + 540.0) / 1e6;
+  const int wave = harmonic_source ?
+      int(40000 * (std::sin(a) + 0.20*std::sin(3*a+0.5) + 0.10*std::cos(5*a)
+                  + 0.07*std::sin(7*a) - 0.04*std::cos(9*a))) :
+      int(fast * 0.5 * (std::sin(angle) + 0.12*std::sin(3*angle)));
   if(reg==PACKET){
     if (lose_packets) return;
     rx.assign(23,0);rx[0]=0x55;rx[16]=0x20;rx[17]=0x4e;
@@ -103,6 +108,23 @@ int main() {
     step(13000);
     m.cancel();
     assert(!saved.state);
+    harmonic_source = true;
+    const auto energy_before = channels[10].state;
+    m.capture_wave();
+    step(2500);
+    assert(online.state && !saved.state && channels[10].state > energy_before);
+    assert(channels[2].state == 0 && channels[3].state > 500);
+    step(1000);
+    assert(saved.state);
+    harmonic_source = false;
+    step(13000);
+    assert(channels[2].state > 65 && online.state);
+    m.cancel();
+    m.capture_wave();
+    step(200);
+    m.cancel();
+    step(3500);
+    assert(!saved.state && channels[2].state > 65);
     m.capture();
     step(3200);
     assert(saved.state);

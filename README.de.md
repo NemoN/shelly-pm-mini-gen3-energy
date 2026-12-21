@@ -21,11 +21,11 @@ Wie viel Energie verbraucht ein Gerät? Wie sieht sein Einschaltvorgang aus? Die
 | Aufzeichnung | Bis zu 256 Messwerte vor dem Auslöser und anschließend drei Sekunden FAST- und I_WAVE-Rohwerte mit Zeitstempeln |
 | Auswertung am Rechner | CSV-Dateien für Verbrauch und Stromkurven, SVG-Diagramme und experimenteller Vergleich mit bekannten Geräten |
 
-Das [Make-Projekt](https://www.heise.de/-11490992) verwendet einen Shelly EM Gen3 mit ADE7953. Im PM Mini liest die Firmware einen BL0942 über UART aus. Bei 38.400 Baud sind theoretisch höchstens 640 einzelne Registerabfragen pro Sekunde **für beide Kanäle zusammen** möglich. In der Praxis liegt die Rate darunter. Die Firmware erfasst keine synchronen Spannungs- und Stromkurven, Phasenwinkel oder Oberwellenspektren. Aus der schnellen Stromkurve lässt sich keine momentane Leistung in Watt bestimmen.
+Das [Make-Projekt](https://www.heise.de/-11490992) verwendet einen Shelly EM Gen3 mit ADE7953. Im PM Mini liest die Firmware einen BL0942 über UART aus. Bei 38.400 Baud sind theoretisch höchstens 640 einzelne Registerabfragen pro Sekunde **für beide Kanäle zusammen** möglich. In der Praxis liegt die Rate darunter. Die Firmware erfasst keine synchronen Spannungs- und Stromkurven oder Phasenwinkel. Bei gleichmäßiger Last lassen sich einzelne Stromoberwellen am Rechner schätzen. Aus der schnellen Stromkurve lässt sich keine momentane Leistung in Watt bestimmen.
 
 ## Ohne Hardware ausprobieren
 
-Führe die Befehle im Hauptverzeichnis des Repositorys aus. Du brauchst eine POSIX-Shell, einen C++17-Compiler und Python ab 3.10. Die Auswertung kommt mit der Python-Standardbibliothek aus.
+Führe die Befehle im Hauptverzeichnis des Repositorys aus. Du brauchst eine POSIX-Shell, einen C++17-Compiler und Python ab 3.10. Die Analyse des Einschaltvorgangs verwendet die Python-Standardbibliothek. Die optionale Oberwellenanalyse lädt NumPy über [uv](https://docs.astral.sh/uv/).
 
 ```sh
 ./tests/run.sh --demo
@@ -33,7 +33,17 @@ python3 tools/meter.py analyze captures/demo/start.csv
 python3 tools/meter.py plot captures/demo/start.csv
 ```
 
-Öffne anschließend `captures/demo/start.svg`. Die Demo erzeugt auch eine simulierte `meter.csv`. Ein erneuter Durchlauf überschreibt die drei Demodateien.
+Öffne anschließend `captures/demo/start.svg`. Die Demo erzeugt auch die simulierten Dateien `meter.csv` und `harmonics.csv`. Ein erneuter Durchlauf überschreibt die vier Demodateien.
+
+## Stromoberwellen schätzen
+
+Starte die [Protokollaufzeichnung](#einschaltvorgang-aufzeichnen) und drücke bei gleichmäßiger Last auf **Capture harmonics**. Drei Sekunden lang nutzt die Firmware die schnellen Abfragen ausschließlich für I_WAVE. Die regulären Verbrauchsmessungen laufen weiter. Für Intervalle ohne FAST-Abfragen fehlt der FAST-Spitzenwert. Ersetze die Demodatei im folgenden Befehl durch die neu erzeugte Aufzeichnung.
+
+```sh
+uv run tools/harmonics.py captures/demo/harmonics.csv
+```
+
+Die [experimentelle Auswertung](docs/analysis.md#periodic-current-harmonics) schätzt H3, H5, H7 und H9 in Prozent der Grundschwingung über viele Netzperioden hinweg. Einzelne Einschaltspitzen lassen sich so nicht analysieren. Besonders H7 und H9 erfordern eine stabil wiederkehrende Stromkurve. Bisher wurde das Verfahren nur mit simulierten Signalen getestet.
 
 ## Messgerät einrichten
 

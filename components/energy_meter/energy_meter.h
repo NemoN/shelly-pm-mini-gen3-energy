@@ -14,6 +14,7 @@ class Meter : public Component, public uart::UARTDevice {
   void set_references(float u, float i) { calibration_.set(u, i); }
   void arm(uint32_t level);
   void capture();
+  void capture_wave();
   void replay();
   void cancel();
   void set_logging(bool enabled) { logging_ = enabled; }
@@ -50,6 +51,9 @@ class Meter : public Component, public uart::UARTDevice {
   uint32_t wait_from_{0}, wait_ms_{0}, last_line_{0}, transfer_{0}, packet_time_{0};
   uint8_t buffer_[23]{}, pending_{0}, probe_index_{0};
   unsigned failures_{0}, printed_{0};
+  bool wave_only_{false}, timed_request_{false};
+  uint32_t request_us_{0};
+  uint8_t phase_step_{0};
   bool logging_{false}, streaming_{false}, online_{false};
   void request_(uint8_t reg, uint32_t now);
   void write_reg_(uint8_t reg, uint32_t val);
